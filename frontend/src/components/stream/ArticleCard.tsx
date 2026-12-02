@@ -319,7 +319,7 @@ export function ArticleCard({
                     article.isSaved ? 'fill-amberAccent-600 text-amberAccent-700' : 'text-ink-400'
                   }`}
                 />
-                <span className="hidden sm:inline">
+                <span>
                   {article.isSaved ? 'Saved' : 'Save'}
                 </span>
               </button>
