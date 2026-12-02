@@ -683,7 +683,10 @@ export function ArticleStream({
               </button>
             </div>
 
-            <div className="p-1.5 space-y-0.5">
+            {/* Horizontal actions: the most-used action sits leftmost, closest
+                to a left thumb, and "Mark all read" is a full column away
+                from it so a slightly-off tap cannot hit it by mistake. */}
+            <div className="p-2 flex gap-1.5">
               <button
                 type="button"
                 disabled={!longPressHasUnreadAbove}
@@ -692,10 +695,10 @@ export function ArticleStream({
                   setLongPressArticle(null);
                   markAboveAsRead(id);
                 }}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-ink-800 active:bg-paper-200 disabled:opacity-40 disabled:pointer-events-none transition-colors text-left"
+                className="flex-1 flex flex-col items-center justify-start gap-1.5 px-1 py-3 rounded-xl text-[11px] leading-tight font-medium text-ink-800 active:bg-paper-200 disabled:opacity-40 disabled:pointer-events-none transition-colors"
               >
-                <ArrowUpToLine className="w-4 h-4 text-amberAccent-700 shrink-0" />
-                <span>Make above as read</span>
+                <ArrowUpToLine className="w-5 h-5 text-amberAccent-700 shrink-0" />
+                <span className="text-center min-h-7">Make above as read</span>
               </button>
 
               <button
@@ -705,10 +708,10 @@ export function ArticleStream({
                   setLongPressArticle(null);
                   markAllAsRead();
                 }}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-ink-800 active:bg-paper-200 disabled:opacity-40 disabled:pointer-events-none transition-colors text-left"
+                className="flex-1 flex flex-col items-center justify-start gap-1.5 px-1 py-3 rounded-xl text-[11px] leading-tight font-medium text-ink-800 active:bg-paper-200 disabled:opacity-40 disabled:pointer-events-none transition-colors"
               >
-                <CheckCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>Mark all read</span>
+                <CheckCheck className="w-5 h-5 text-emerald-700 shrink-0" />
+                <span className="text-center min-h-7">Mark all read</span>
               </button>
 
               <button
@@ -718,10 +721,10 @@ export function ArticleStream({
                   setLongPressArticle(null);
                   refresh();
                 }}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-ink-800 active:bg-paper-200 disabled:opacity-40 disabled:pointer-events-none transition-colors text-left"
+                className="flex-1 flex flex-col items-center justify-start gap-1.5 px-1 py-3 rounded-xl text-[11px] leading-tight font-medium text-ink-800 active:bg-paper-200 disabled:opacity-40 disabled:pointer-events-none transition-colors"
               >
-                <RotateCw className="w-4 h-4 text-ink-600 shrink-0" />
-                <span>Refresh</span>
+                <RotateCw className="w-5 h-5 text-ink-600 shrink-0" />
+                <span className="text-center min-h-7">Refresh</span>
               </button>
             </div>
           </div>
