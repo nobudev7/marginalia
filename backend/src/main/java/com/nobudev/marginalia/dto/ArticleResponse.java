@@ -1,6 +1,9 @@
 package com.nobudev.marginalia.dto;
 
 import com.nobudev.marginalia.entity.Article;
+import com.nobudev.marginalia.entity.ArticleOpenMode;
+import com.nobudev.marginalia.entity.Feed;
+import com.nobudev.marginalia.util.ExcerptDetector;
 
 import java.time.LocalDateTime;
 
@@ -18,9 +21,14 @@ public record ArticleResponse(
     String imageUrl,
     LocalDateTime publishedAt,
     boolean isRead,
-    boolean isSaved
+    boolean isSaved,
+    boolean excerptLikely,
+    String resolvedOpenMode,
+    String fullTextStatus
 ) {
     public static ArticleResponse from(Article article, boolean isRead, boolean isSaved) {
+        ExcerptDetector.ExcerptAnalysis analysis = ExcerptDetector.analyze(
+                article.getContent(), article.getSummary(), article.getArticleUrl());
         return new ArticleResponse(
             article.getId(),
             article.getFeed().getId(),
@@ -35,11 +43,37 @@ public record ArticleResponse(
             article.getImageUrl(),
             article.getPublishedAt(),
             isRead,
-            isSaved
+            isSaved,
+            analysis.excerptLikely(),
+            resolveOpenMode(article.getFeed(), analysis.excerptLikely()),
+            article.getFullTextStatus()
         );
     }
 
     public static ArticleResponse from(Article article) {
         return from(article, false, false);
+    }
+
+    /**
+     * Resolves the feed's configured mode plus detection into the behavior
+     * for one article: FULL_TEXT (fetch into the reader), ORIGINAL (open
+     * the site), or RSS (show what the feed provided).
+     */
+    static String resolveOpenMode(Feed feed, boolean excerptLikely) {
+        ArticleOpenMode mode = feed.getArticleOpenMode();
+        return switch (mode) {
+            case RSS_READER -> "RSS";
+            case ORIGINAL -> "ORIGINAL";
+            case FULL_TEXT -> "FULL_TEXT";
+            case AUTO -> {
+                if (!excerptLikely) {
+                    yield "RSS";
+                }
+                // Excerpt article: fetch full text when the site allows it,
+                // otherwise open the site directly. Unknown capability
+                // attempts the fetch; the reader falls back if it fails.
+                yield Boolean.FALSE.equals(feed.getFullTextCapable()) ? "ORIGINAL" : "FULL_TEXT";
+            }
+        };
     }
 }

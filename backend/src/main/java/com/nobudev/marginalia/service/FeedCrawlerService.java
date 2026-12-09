@@ -71,6 +71,7 @@ public class FeedCrawlerService {
     private final RestClient restClient;
     private final RestClient openGraphRestClient;
     private final DataSize maxFeedSize;
+    private FullTextExtractionService fullTextService;
 
     /**
      * Bounded LRU set of article URLs already probed for Open Graph metadata so
@@ -109,6 +110,24 @@ public class FeedCrawlerService {
         this.restClient = restClient;
         this.openGraphRestClient = openGraphRestClient;
         this.maxFeedSize = maxFeedSize != null ? maxFeedSize : DataSize.ofMegabytes(10);
+    }
+
+    @Autowired(required = false)
+    public void setFullTextService(FullTextExtractionService fullTextService) {
+        this.fullTextService = fullTextService;
+    }
+
+    /** Refreshes excerpt detection (and the full-text probe when stale) after a crawl. */
+    private void refreshDetectionQuietly(Feed feed) {
+        if (fullTextService == null) {
+            return;
+        }
+        try {
+            fullTextService.refreshFeedDetection(feed);
+        } catch (Exception e) {
+            log.warn("Excerpt/full-text detection refresh failed for feed '{}': {}",
+                    feed.getTitle(), e.getMessage());
+        }
     }
 
     /**
@@ -167,6 +186,7 @@ public class FeedCrawlerService {
                 feed.setLastErrorMessage(null);
                 feedRepository.save(feed);
                 backfillMissingOpenGraphImages(feed, ogBudget);
+                refreshDetectionQuietly(feed);
                 return new CrawlResult(0, 0, true, null);
             }
 
@@ -199,6 +219,7 @@ public class FeedCrawlerService {
             backfillMissingOpenGraphImages(feed, ogBudget);
 
             feedRepository.save(feed);
+            refreshDetectionQuietly(feed);
             log.info("Crawled '{}': {} new / {} total entries", feed.getTitle(), newCount, entries.size());
             return new CrawlResult(newCount, entries.size(), false, null);
 

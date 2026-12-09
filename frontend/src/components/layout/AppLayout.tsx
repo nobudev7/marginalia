@@ -15,9 +15,10 @@ export function AppLayout() {
     feeds, 
     totalUnread, 
     unreadByFeed, 
-    addFeed, 
+    addFeed,
     updateFeed,
-    deleteFeed, 
+    probeFeed,
+    deleteFeed,
     refreshFeeds, 
     reorderFeeds,
   } = useFeeds();
@@ -81,6 +82,7 @@ export function AppLayout() {
             onUnreadChanged={refreshFeeds}
             onOpenAddFeed={() => setIsAddFeedModalOpen(true)}
             onUpdateFeed={updateFeed}
+            onProbeFeed={probeFeed}
             onSelectArticle={handleSelectArticle}
           />
         </main>
@@ -101,6 +103,7 @@ export function AppLayout() {
         onClose={() => setIsAddFeedModalOpen(false)}
         categories={categories}
         onAddFeed={addFeed}
+        onUpdateFeed={updateFeed}
         onAddCategory={addCategory}
       />
 

@@ -66,6 +66,30 @@ public class Feed {
     @Column(name = "filter_keywords", columnDefinition = "TEXT")
     private String filterKeywords;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "article_open_mode", nullable = false, length = 16)
+    private ArticleOpenMode articleOpenMode = ArticleOpenMode.AUTO;
+
+    /** Null until detection has run with a large enough sample. */
+    @Column(name = "excerpt_detected")
+    private Boolean excerptDetected;
+
+    @Column(name = "excerpt_sample_size", nullable = false)
+    private int excerptSampleSize = 0;
+
+    @Column(name = "excerpt_count", nullable = false)
+    private int excerptCount = 0;
+
+    @Column(name = "excerpt_median_length", nullable = false)
+    private int excerptMedianLength = 0;
+
+    /** Null until a full-text probe has run. */
+    @Column(name = "full_text_capable")
+    private Boolean fullTextCapable;
+
+    @Column(name = "full_text_checked_at")
+    private LocalDateTime fullTextCheckedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -213,6 +237,62 @@ public class Feed {
 
     public void setFilterKeywords(String filterKeywords) {
         this.filterKeywords = filterKeywords;
+    }
+
+    public ArticleOpenMode getArticleOpenMode() {
+        return articleOpenMode != null ? articleOpenMode : ArticleOpenMode.AUTO;
+    }
+
+    public void setArticleOpenMode(ArticleOpenMode articleOpenMode) {
+        this.articleOpenMode = articleOpenMode != null ? articleOpenMode : ArticleOpenMode.AUTO;
+    }
+
+    public Boolean getExcerptDetected() {
+        return excerptDetected;
+    }
+
+    public void setExcerptDetected(Boolean excerptDetected) {
+        this.excerptDetected = excerptDetected;
+    }
+
+    public int getExcerptSampleSize() {
+        return excerptSampleSize;
+    }
+
+    public void setExcerptSampleSize(int excerptSampleSize) {
+        this.excerptSampleSize = excerptSampleSize;
+    }
+
+    public int getExcerptCount() {
+        return excerptCount;
+    }
+
+    public void setExcerptCount(int excerptCount) {
+        this.excerptCount = excerptCount;
+    }
+
+    public int getExcerptMedianLength() {
+        return excerptMedianLength;
+    }
+
+    public void setExcerptMedianLength(int excerptMedianLength) {
+        this.excerptMedianLength = excerptMedianLength;
+    }
+
+    public Boolean getFullTextCapable() {
+        return fullTextCapable;
+    }
+
+    public void setFullTextCapable(Boolean fullTextCapable) {
+        this.fullTextCapable = fullTextCapable;
+    }
+
+    public LocalDateTime getFullTextCheckedAt() {
+        return fullTextCheckedAt;
+    }
+
+    public void setFullTextCheckedAt(LocalDateTime fullTextCheckedAt) {
+        this.fullTextCheckedAt = fullTextCheckedAt;
     }
 
     public List<String> getFilterKeywordList() {

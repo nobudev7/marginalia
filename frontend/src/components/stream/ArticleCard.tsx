@@ -1,16 +1,19 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { 
-  Bookmark, 
-  Check, 
-  Circle, 
-  ExternalLink, 
-  Rss, 
+import {
+  Bookmark,
+  Check,
+  Circle,
+  ExternalLink,
+  Rss,
   Clock,
   BookOpen,
-  ArrowUpToLine
+  ArrowUpToLine,
+  Eye,
+  FileText,
+  Globe
 } from 'lucide-react';
 import type { ArticleDto } from '../../types';
-import { formatRelativeTime, estimateReadingTime } from '../../utils/formatters';
+import { formatRelativeTime, estimateReadingTime, stripHtml, getDomain } from '../../utils/formatters';
 
 interface ArticleCardProps {
   article: ArticleDto;
@@ -19,6 +22,7 @@ interface ArticleCardProps {
   onToggleSave: (id: number, currentSaved: boolean) => void;
   onMarkAboveAsRead?: (id: number) => void;
   onSelectArticle?: (article: ArticleDto) => void;
+  onPreviewArticle?: (article: ArticleDto) => void;
   onLongPress?: (article: ArticleDto) => void;
 }
 
@@ -29,6 +33,7 @@ export function ArticleCard({
   onToggleSave,
   onMarkAboveAsRead,
   onSelectArticle,
+  onPreviewArticle,
   onLongPress,
 }: ArticleCardProps) {
   const [imageError, setImageError] = useState(false);
@@ -44,6 +49,11 @@ export function ArticleCard({
 
   const readingTime = estimateReadingTime(article.content || article.summary);
   const timeAgo = formatRelativeTime(article.publishedAt);
+  const opensSite = article.resolvedOpenMode === 'ORIGINAL';
+  const excerptSnippet = article.excerptLikely
+    ? stripHtml(article.summary || article.content)
+    : '';
+  const domain = getDomain(article.articleUrl);
 
   const clearLongPressTimer = useCallback(() => {
     if (longPressTimerRef.current !== null) {
@@ -235,11 +245,40 @@ export function ArticleCard({
 
             <span className="text-paper-400">·</span>
 
-            {/* Reading Time */}
-            <span className="flex items-center space-x-1 shrink-0 font-mono text-[11px] text-ink-400">
-              <BookOpen className="w-3 h-3 text-ink-300" />
-              <span>{readingTime}</span>
-            </span>
+            {/* Reading time, or the excerpt badge for digest articles */}
+            {article.excerptLikely ? (
+              <span
+                className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md bg-amberAccent-100 text-amberAccent-800 font-semibold text-[10px] shrink-0"
+                title="This feed provides a summary of this article"
+              >
+                <FileText className="w-3 h-3" />
+                <span>Excerpt</span>
+              </span>
+            ) : (
+              <span className="flex items-center space-x-1 shrink-0 font-mono text-[11px] text-ink-400">
+                <BookOpen className="w-3 h-3 text-ink-300" />
+                <span>{readingTime}</span>
+              </span>
+            )}
+
+            {opensSite && domain && (
+              <>
+                <span className="text-paper-400">·</span>
+                <span className="flex items-center space-x-1 shrink-0 font-mono text-[11px] text-ink-400">
+                  <Globe className="w-3 h-3 text-ink-300" />
+                  <span>opens {domain}</span>
+                </span>
+              </>
+            )}
+            {article.resolvedOpenMode === 'FULL_TEXT' && article.excerptLikely && (
+              <>
+                <span className="text-paper-400">·</span>
+                <span className="flex items-center space-x-1 shrink-0 font-mono text-[11px] text-ink-400">
+                  <BookOpen className="w-3 h-3 text-ink-300" />
+                  <span>full text</span>
+                </span>
+              </>
+            )}
           </div>
 
           {/* Article Title */}
@@ -252,6 +291,14 @@ export function ArticleCard({
           >
             {article.title}
           </h3>
+
+          {/* Excerpt snippet: the digest itself, so it can be judged
+              without opening the site */}
+          {excerptSnippet && (
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-600 line-clamp-3">
+              {excerptSnippet}
+            </p>
+          )}
 
           {/* Card Action Controls Footer */}
           <div className="flex items-center justify-between mt-3.5 pt-3 border-t border-paper-200/70 text-xs">
@@ -325,23 +372,60 @@ export function ArticleCard({
               </button>
             </div>
 
-            {/* External Original Link */}
-            <a
-              href={article.articleUrl}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!article.isRead) {
-                  onToggleRead(article.id, article.isRead);
-                }
-              }}
-              className="p-1.5 text-ink-400 hover:text-ink-800 hover:bg-paper-200/70 rounded-lg transition-colors flex items-center space-x-1"
-              title="Open original article in new tab"
-            >
-              <span className="text-[11px] hidden sm:inline text-ink-500">Original</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+            {/* Original-site actions. In ORIGINAL mode the primary action
+                opens the site and Preview keeps the Marginalia reader
+                reachable; otherwise the quiet Original link stays. */}
+            {opensSite ? (
+              <div className="flex items-center space-x-2">
+                {onPreviewArticle && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPreviewArticle(article);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-ink-500 hover:text-ink-800 hover:bg-paper-200/60 flex items-center space-x-1 transition-colors"
+                    title="Preview the feed version in Marginalia"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Preview</span>
+                  </button>
+                )}
+                <a
+                  href={article.articleUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!article.isRead) {
+                      onToggleRead(article.id, article.isRead);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 bg-amberAccent-700 hover:bg-amberAccent-800 text-paper-50 font-medium rounded-lg flex items-center space-x-1.5 transition-colors whitespace-nowrap shrink-0"
+                  title={`Open on ${domain || 'the original site'}`}
+                >
+                  <span>Open site</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            ) : (
+              <a
+                href={article.articleUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!article.isRead) {
+                    onToggleRead(article.id, article.isRead);
+                  }
+                }}
+                className="p-1.5 text-ink-400 hover:text-ink-800 hover:bg-paper-200/70 rounded-lg transition-colors flex items-center space-x-1"
+                title="Open original article in new tab"
+              >
+                <span className="text-[11px] hidden sm:inline text-ink-500">Original</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         </div>
 

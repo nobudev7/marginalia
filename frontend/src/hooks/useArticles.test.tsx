@@ -24,6 +24,9 @@ function makeArticle(id: number): ArticleDto {
     publishedAt: '2026-11-19T10:00:00Z',
     isRead: false,
     isSaved: false,
+    excerptLikely: false,
+    resolvedOpenMode: 'RSS',
+    fullTextStatus: null,
   };
 }
 

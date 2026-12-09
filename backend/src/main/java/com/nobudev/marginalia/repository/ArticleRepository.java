@@ -77,6 +77,8 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     @EntityGraph(attributePaths = {"feed"})
     Optional<Article> findByIdAndFeedUserId(Long id, Long userId);
 
+    java.util.List<Article> findByFeedIdAndFilteredFalseOrderByPublishedAtDesc(Long feedId, Pageable pageable);
+
     Optional<Article> findByFeedIdAndGuid(Long feedId, String guid);
 
     java.util.List<Article> findTop20ByFeedIdAndImageUrlIsNullAndFilteredFalseOrderByPublishedAtDesc(Long feedId);

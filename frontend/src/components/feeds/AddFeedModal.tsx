@@ -1,12 +1,15 @@
 import { useState, type FormEvent, useEffect } from 'react';
-import { Rss, Loader2, FolderPlus, X } from 'lucide-react';
-import type { CategoryDto, FeedRequest } from '../../types';
+import { Rss, Loader2, FolderPlus, X, CheckCheck } from 'lucide-react';
+import type { ArticleOpenMode, CategoryDto, FeedDto, FeedRequest } from '../../types';
+import { OpenModeSelector } from './OpenModeSelector';
+import { describeFeedDetection } from '../../utils/openMode';
 
 interface AddFeedModalProps {
   isOpen: boolean;
   onClose: () => void;
   categories: CategoryDto[];
-  onAddFeed: (request: FeedRequest) => Promise<unknown>;
+  onAddFeed: (request: FeedRequest) => Promise<FeedDto>;
+  onUpdateFeed?: (id: number, request: FeedRequest) => Promise<FeedDto>;
   onAddCategory: (name: string) => Promise<CategoryDto>;
 }
 
@@ -15,6 +18,7 @@ export function AddFeedModal({
   onClose,
   categories,
   onAddFeed,
+  onUpdateFeed,
   onAddCategory,
 }: AddFeedModalProps) {
   const [feedUrl, setFeedUrl] = useState('');
@@ -24,6 +28,10 @@ export function AddFeedModal({
   const [newCategoryName, setNewCategoryName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Step 2: reading-mode recommendation after the first crawl + detection
+  const [addedFeed, setAddedFeed] = useState<FeedDto | null>(null);
+  const [chosenMode, setChosenMode] = useState<ArticleOpenMode>('AUTO');
+  const [savingMode, setSavingMode] = useState(false);
 
   // Reset form when modal opens or closes
   useEffect(() => {
@@ -34,6 +42,8 @@ export function AddFeedModal({
       setIsCreatingCategory(false);
       setNewCategoryName('');
       setError(null);
+      setAddedFeed(null);
+      setChosenMode('AUTO');
     }
   }, [isOpen]);
 
@@ -66,17 +76,44 @@ export function AddFeedModal({
         targetCategoryId = createdCat.id;
       }
 
-      await onAddFeed({
+      const created = await onAddFeed({
         feedUrl: feedUrl.trim(),
         title: title.trim() || undefined,
         categoryId: targetCategoryId,
       });
 
-      onClose();
+      // Show the detection result and let the user pick how this feed's
+      // articles open (Auto is the recommendation).
+      setAddedFeed(created);
+      setChosenMode(created.articleOpenMode ?? 'AUTO');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to subscribe to feed');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleFinishSetup = async () => {
+    if (!addedFeed) {
+      onClose();
+      return;
+    }
+    try {
+      if (onUpdateFeed && chosenMode !== (addedFeed.articleOpenMode ?? 'AUTO')) {
+        setSavingMode(true);
+        await onUpdateFeed(addedFeed.id, {
+          feedUrl: addedFeed.feedUrl,
+          title: addedFeed.title,
+          categoryId: addedFeed.categoryId,
+          filterKeywords: addedFeed.filterKeywords ?? [],
+          articleOpenMode: chosenMode,
+        });
+      }
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save reading mode');
+    } finally {
+      setSavingMode(false);
     }
   };
 
@@ -95,10 +132,12 @@ export function AddFeedModal({
             </div>
             <div>
               <h3 className="font-serif text-lg font-bold text-ink-900 leading-tight">
-                Subscribe to Feed
+                {addedFeed ? 'Reading Setup' : 'Subscribe to Feed'}
               </h3>
               <p className="text-xs text-ink-500">
-                Add an RSS or Atom stream to your reading library
+                {addedFeed
+                  ? addedFeed.title
+                  : 'Add an RSS or Atom stream to your reading library'}
               </p>
             </div>
           </div>
@@ -112,7 +151,49 @@ export function AddFeedModal({
           </button>
         </div>
 
-        {/* Modal Body / Form */}
+        {/* Step 2: detection result + reading-mode choice */}
+        {addedFeed ? (
+          <div className="p-6 space-y-4">
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
+                {error}
+              </div>
+            )}
+            <div className="px-3.5 py-3 rounded-xl bg-amberAccent-100/60 border border-amberAccent-200 flex items-start space-x-2.5">
+              <CheckCheck className="w-4 h-4 text-amberAccent-700 shrink-0 mt-0.5" />
+              <p className="text-xs text-ink-700 leading-relaxed">
+                Subscribed. {describeFeedDetection(addedFeed)}
+              </p>
+            </div>
+            <div>
+              <span className="block text-xs font-semibold text-ink-700 mb-1.5">
+                When opening articles from this feed
+              </span>
+              <OpenModeSelector value={chosenMode} onChange={setChosenMode} disabled={savingMode} />
+              <p className="mt-2 text-[11px] text-ink-500">
+                Auto is recommended: it follows the detection above and re-checks
+                as new articles arrive. You can change this anytime in the feed's settings.
+              </p>
+            </div>
+            <div className="pt-3 border-t border-paper-200 flex items-center justify-end space-x-3">
+              <button
+                type="button"
+                onClick={handleFinishSetup}
+                disabled={savingMode}
+                className="px-5 py-2 bg-amberAccent-700 hover:bg-amberAccent-800 disabled:opacity-50 text-paper-50 font-medium text-xs rounded-xl transition-colors shadow-xs flex items-center space-x-2"
+              >
+                {savingMode ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <span>{chosenMode === 'AUTO' ? 'Use Auto' : 'Save & Done'}</span>
+                )}
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
@@ -231,6 +312,7 @@ export function AddFeedModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

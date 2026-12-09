@@ -50,4 +50,24 @@ public class RestClientConfig {
                         "text/html, application/xhtml+xml;q=0.9, */*;q=0.8")
                 .build();
     }
+
+    @Bean("fullTextRestClient")
+    public RestClient fullTextRestClient() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(6))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofSeconds(12));
+
+        return RestClient.builder()
+                .requestFactory(requestFactory)
+                .defaultHeader("User-Agent",
+                        "Mozilla/5.0 (compatible; Marginalia/1.0; +https://github.com/nobudev7/marginalia)")
+                .defaultHeader("Accept",
+                        "text/html, application/xhtml+xml;q=0.9, */*;q=0.8")
+                .defaultHeader("Accept-Language", "ja,en;q=0.8")
+                .build();
+    }
 }

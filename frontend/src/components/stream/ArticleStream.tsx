@@ -16,14 +16,17 @@ import {
   ArrowUpToLine,
   ArrowRight,
   Filter,
+  Settings2,
   Loader2,
   X
 } from 'lucide-react';
-import type { NavFilter, FeedDto, CategoryDto, FeedRequest, ArticleDto } from '../../types';
+import type { NavFilter, FeedDto, CategoryDto, FeedRequest, ArticleDto, ArticleOpenMode } from '../../types';
 import { useArticles } from '../../hooks/useArticles';
 import { getNextUnreadFeed, getNextUnreadCategory } from '../../utils/feedOrder';
 import { ArticleCard } from './ArticleCard';
 import { ReadingDrawer } from '../article/ReadingDrawer';
+import { OpenModeSelector } from '../feeds/OpenModeSelector';
+import { describeFeedDetection } from '../../utils/openMode';
 
 interface ArticleStreamProps {
   filter: NavFilter;
@@ -35,6 +38,7 @@ interface ArticleStreamProps {
   onOpenAddFeed: () => void;
   onSelectFilter: (filter: NavFilter) => void;
   onUpdateFeed?: (id: number, request: FeedRequest) => Promise<FeedDto>;
+  onProbeFeed?: (id: number) => Promise<FeedDto>;
   onSelectArticle?: (article: ArticleDto) => void;
 }
 
@@ -48,6 +52,7 @@ export function ArticleStream({
   onOpenAddFeed,
   onSelectFilter,
   onUpdateFeed,
+  onProbeFeed,
   onSelectArticle,
 }: ArticleStreamProps) {
   // Each subscription (feed) and category defaults to showing only unread articles.
@@ -86,10 +91,12 @@ export function ArticleStream({
   const [longPressArticle, setLongPressArticle] = useState<ArticleDto | null>(null);
   const longPressOpenedAtRef = useRef<number>(0);
 
-  // Feed Title Filter Modal state
+  // Feed settings modal state (opening behavior + title filters)
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [draftKeywords, setDraftKeywords] = useState<string[]>([]);
   const [newKeywordInput, setNewKeywordInput] = useState('');
+  const [draftOpenMode, setDraftOpenMode] = useState<ArticleOpenMode>('AUTO');
+  const [probing, setProbing] = useState(false);
   const [savingFilters, setSavingFilters] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
 
@@ -100,9 +107,23 @@ export function ArticleStream({
   const handleOpenFilterModal = () => {
     if (!activeFeed) return;
     setDraftKeywords(activeFeed.filterKeywords ? [...activeFeed.filterKeywords] : []);
+    setDraftOpenMode(activeFeed.articleOpenMode ?? 'AUTO');
     setNewKeywordInput('');
     setFilterError(null);
     setIsFilterModalOpen(true);
+  };
+
+  const handleProbeFeed = async () => {
+    if (!activeFeed || !onProbeFeed) return;
+    try {
+      setProbing(true);
+      setFilterError(null);
+      await onProbeFeed(activeFeed.id);
+    } catch (err) {
+      setFilterError(err instanceof Error ? err.message : 'Full-text check failed');
+    } finally {
+      setProbing(false);
+    }
   };
 
   const handleAddDraftKeyword = () => {
@@ -138,11 +159,21 @@ export function ArticleStream({
         title: activeFeed.title,
         categoryId: activeFeed.categoryId,
         filterKeywords: finalKeywords,
+        articleOpenMode: draftOpenMode,
       });
+      // When the cascade may fetch full text but capability is still
+      // unknown, probe now so the setting takes effect immediately.
+      if (
+        onProbeFeed &&
+        (draftOpenMode === 'AUTO' || draftOpenMode === 'FULL_TEXT') &&
+        activeFeed.fullTextCapable === null
+      ) {
+        await onProbeFeed(activeFeed.id).catch(() => {});
+      }
       await refresh();
       setIsFilterModalOpen(false);
     } catch (err) {
-      setFilterError(err instanceof Error ? err.message : 'Failed to update feed filters');
+      setFilterError(err instanceof Error ? err.message : 'Failed to update feed settings');
     } finally {
       setSavingFilters(false);
     }
@@ -171,6 +202,22 @@ export function ArticleStream({
   }, [feeds.length, loading, refresh]);
 
   const handleSelectArticle = useCallback((article: ArticleDto) => {
+    // Cascade step 2: feeds whose full text cannot be fetched open the
+    // original site directly (and mark the article read, like the card's
+    // Original link always has).
+    if (article.resolvedOpenMode === 'ORIGINAL') {
+      window.open(article.articleUrl, '_blank', 'noopener,noreferrer');
+      if (!article.isRead) {
+        toggleRead(article.id, article.isRead);
+      }
+      return;
+    }
+    setSelectedArticle(article);
+    onSelectArticle?.(article);
+  }, [onSelectArticle, toggleRead]);
+
+  /** Opens the Marginalia reader even for ORIGINAL-mode articles. */
+  const handlePreviewArticle = useCallback((article: ArticleDto) => {
     setSelectedArticle(article);
     onSelectArticle?.(article);
   }, [onSelectArticle]);
@@ -368,7 +415,7 @@ export function ArticleStream({
 
         {/* Stream Actions on Top of Stream */}
         <div className="flex items-center space-x-2 self-start sm:self-auto flex-wrap gap-y-2">
-          {/* Feed Title Filter Button */}
+          {/* Feed settings button (opening behavior + title filters) */}
           {filter.type === 'feed' && activeFeed && onUpdateFeed && (
             <button
               type="button"
@@ -378,17 +425,17 @@ export function ArticleStream({
                   ? 'border-amberAccent-300 bg-amberAccent-100 hover:bg-amberAccent-200/80 text-amberAccent-900 font-semibold'
                   : 'border-paper-300 hover:border-paper-400 bg-paper-50 hover:bg-paper-200/50 text-ink-700'
               }`}
-              title="Filter out articles in this feed by title words or phrases"
+              title="Feed settings: how articles open, and title filter words"
             >
-              <Filter
+              <Settings2
                 className={`w-3.5 h-3.5 ${
                   activeFilterKeywords.length > 0 ? 'text-amberAccent-700' : 'text-ink-500'
                 }`}
               />
               <span>
                 {activeFilterKeywords.length > 0
-                  ? `Filter (${activeFilterKeywords.length})`
-                  : 'Filter'}
+                  ? `Feed settings (${activeFilterKeywords.length})`
+                  : 'Feed settings'}
               </span>
             </button>
           )}
@@ -582,6 +629,7 @@ export function ArticleStream({
               onToggleSave={toggleSave}
               onMarkAboveAsRead={markAboveAsRead}
               onSelectArticle={handleSelectArticle}
+              onPreviewArticle={handlePreviewArticle}
               onLongPress={handleOpenLongPressMenu}
             />
           ))}
@@ -714,6 +762,21 @@ export function ArticleStream({
                 <span className="text-center min-h-7">Mark all read</span>
               </button>
 
+              {longPressArticle.resolvedOpenMode === 'ORIGINAL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const article = longPressArticle;
+                    setLongPressArticle(null);
+                    handlePreviewArticle(article);
+                  }}
+                  className="flex-1 flex flex-col items-center justify-start gap-1.5 px-1 py-3 rounded-xl text-[11px] leading-tight font-medium text-ink-800 active:bg-paper-200 transition-colors"
+                >
+                  <Eye className="w-5 h-5 text-ink-600 shrink-0" />
+                  <span className="text-center min-h-7">Preview</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={loading}
@@ -746,11 +809,11 @@ export function ArticleStream({
             <div className="px-6 py-4 border-b border-paper-200 flex items-center justify-between">
               <div className="flex items-center space-x-2.5 min-w-0">
                 <div className="p-2 rounded-lg bg-amberAccent-100 text-amberAccent-800 shrink-0">
-                  <Filter className="w-4 h-4" />
+                  <Settings2 className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-serif text-lg font-bold text-ink-900 leading-tight">
-                    Filter Articles by Title
+                    Feed Settings
                   </h3>
                   <p className="text-xs text-ink-500 truncate">
                     {activeFeed.title}
@@ -774,9 +837,50 @@ export function ArticleStream({
                 </div>
               )}
 
-              <p className="text-xs text-ink-600 leading-relaxed">
-                Articles in this feed whose title contains any of the words or phrases below (case-insensitive) will be excluded from your stream.
-              </p>
+              <div>
+                <span className="block text-xs font-semibold text-ink-700 mb-1.5">
+                  When opening articles
+                </span>
+                <OpenModeSelector
+                  value={draftOpenMode}
+                  onChange={setDraftOpenMode}
+                  disabled={savingFilters}
+                />
+                <div className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-paper-100/60 border border-paper-300">
+                  <p className="text-xs text-ink-600 leading-relaxed">
+                    {describeFeedDetection(activeFeed)}
+                  </p>
+                  {onProbeFeed && (
+                    <button
+                      type="button"
+                      onClick={handleProbeFeed}
+                      disabled={probing || savingFilters}
+                      className="mt-2 px-3 py-1.5 rounded-lg border border-paper-300 bg-paper-50 hover:bg-paper-200/70 text-[11px] font-medium text-ink-700 inline-flex items-center space-x-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {probing ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-amberAccent-700" />
+                          <span>Checking full-text fetch…</span>
+                        </>
+                      ) : (
+                        <>
+                          <RotateCw className="w-3.5 h-3.5 text-ink-500" />
+                          <span>Check full-text fetch now</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-paper-200">
+                <span className="block text-xs font-semibold text-ink-700 mb-1.5">
+                  Filter articles by title
+                </span>
+                <p className="text-xs text-ink-600 leading-relaxed">
+                  Articles in this feed whose title contains any of the words or phrases below (case-insensitive) will be excluded from your stream.
+                </p>
+              </div>
 
               {activeFilteredCount > 0 && (
                 <div className="px-3.5 py-2.5 rounded-xl bg-amberAccent-100/60 border border-amberAccent-200 text-xs text-amberAccent-900 flex items-center space-x-2">
@@ -879,7 +983,7 @@ export function ArticleStream({
                       <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Save Filters</span>
+                    <span>Save Settings</span>
                   )}
                 </button>
               </div>
