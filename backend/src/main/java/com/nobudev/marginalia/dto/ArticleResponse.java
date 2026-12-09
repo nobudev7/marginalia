@@ -45,7 +45,7 @@ public record ArticleResponse(
             isRead,
             isSaved,
             analysis.excerptLikely(),
-            resolveOpenMode(article.getFeed(), analysis.excerptLikely()),
+            resolveOpenMode(article.getFeed(), analysis),
             article.getFullTextStatus()
         );
     }
@@ -59,20 +59,31 @@ public record ArticleResponse(
      * for one article: FULL_TEXT (fetch into the reader), ORIGINAL (open
      * the site), or RSS (show what the feed provided).
      */
-    static String resolveOpenMode(Feed feed, boolean excerptLikely) {
+    static String resolveOpenMode(Feed feed, ExcerptDetector.ExcerptAnalysis analysis) {
         ArticleOpenMode mode = feed.getArticleOpenMode();
         return switch (mode) {
             case RSS_READER -> "RSS";
             case ORIGINAL -> "ORIGINAL";
             case FULL_TEXT -> "FULL_TEXT";
             case AUTO -> {
-                if (!excerptLikely) {
-                    yield "RSS";
+                if (analysis.excerptLikely()) {
+                    // Excerpt article: fetch full text when the site allows
+                    // it, otherwise open the site directly. Unknown
+                    // capability attempts the fetch; the reader falls
+                    // back if it fails.
+                    yield Boolean.FALSE.equals(feed.getFullTextCapable()) ? "ORIGINAL" : "FULL_TEXT";
                 }
-                // Excerpt article: fetch full text when the site allows it,
-                // otherwise open the site directly. Unknown capability
-                // attempts the fetch; the reader falls back if it fails.
-                yield Boolean.FALSE.equals(feed.getFullTextCapable()) ? "ORIGINAL" : "FULL_TEXT";
+                // Short bodies without an excerpt signal may still be
+                // long excerpts (opening paragraphs only). Attempt the
+                // fetch unless the site is known to block it; when the
+                // fetched text does not beat the feed version, the
+                // extraction reports NOT_NEEDED and the reader keeps
+                // the feed version without a failure notice.
+                if (analysis.textLength() < ExcerptDetector.SHORT_BODY_LIMIT
+                        && !Boolean.FALSE.equals(feed.getFullTextCapable())) {
+                    yield "FULL_TEXT";
+                }
+                yield "RSS";
             }
         };
     }
