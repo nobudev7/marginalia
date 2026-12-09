@@ -27,7 +27,7 @@ export type ResolvedOpenMode = 'FULL_TEXT' | 'ORIGINAL' | 'RSS';
 
 export interface FullTextResponse {
   articleId: number;
-  status: 'OK' | 'FAILED';
+  status: 'OK' | 'FAILED' | 'NOT_NEEDED';
   html: string | null;
   sourceUrl: string;
   pages: number | null;

@@ -14,10 +14,13 @@ public record FullTextResponse(
         LocalDateTime fetchedAt
 ) {
     public static FullTextResponse from(Article article) {
-        boolean ok = "OK".equals(article.getFullTextStatus());
+        String stored = article.getFullTextStatus();
+        String status = "OK".equals(stored) ? "OK"
+                : "NOT_NEEDED".equals(stored) ? "NOT_NEEDED" : "FAILED";
+        boolean ok = "OK".equals(status);
         return new FullTextResponse(
                 article.getId(),
-                ok ? "OK" : "FAILED",
+                status,
                 ok ? article.getFullText() : null,
                 article.getArticleUrl(),
                 article.getFullTextPages(),

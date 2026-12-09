@@ -119,6 +119,9 @@ public class FullTextExtractionService {
         if ("OK".equals(article.getFullTextStatus()) && article.getFullText() != null) {
             return article;
         }
+        if ("NOT_NEEDED".equals(article.getFullTextStatus())) {
+            return article;
+        }
         if ("FAILED".equals(article.getFullTextStatus())
                 && article.getFullTextFetchedAt() != null
                 && article.getFullTextFetchedAt().isAfter(LocalDateTime.now().minusHours(FAILED_RETRY_HOURS))) {
@@ -132,6 +135,14 @@ public class FullTextExtractionService {
             article.setFullTextStatus("OK");
             article.setFullTextPages(result.pages());
             article.setFullTextPartial(result.partial());
+        } else if (result.notNeeded()) {
+            // The feed version is already substantial; extraction could
+            // not beat it. Not a failure — the reader keeps the feed
+            // version silently.
+            article.setFullText(null);
+            article.setFullTextStatus("NOT_NEEDED");
+            article.setFullTextPages(result.pages());
+            article.setFullTextPartial(false);
         } else {
             article.setFullText(null);
             article.setFullTextStatus("FAILED");
@@ -169,7 +180,14 @@ public class FullTextExtractionService {
                 || feed.getArticleOpenMode() == ArticleOpenMode.FULL_TEXT;
         boolean probeStale = feed.getFullTextCheckedAt() == null
                 || feed.getFullTextCheckedAt().isBefore(LocalDateTime.now().minusDays(PROBE_STALE_DAYS));
-        if (wantsFullText && Boolean.TRUE.equals(detection.excerptDetected()) && probeStale) {
+        // Probe excerpt feeds, and also feeds whose typical body is short
+        // enough that articles may be long excerpts: Auto attempts
+        // extraction for those, and the capability flag keeps it from
+        // retrying sites that block fetching.
+        boolean probeWorthwhile = Boolean.TRUE.equals(detection.excerptDetected())
+                || (detection.sampleSize() >= ExcerptDetector.MIN_FEED_SAMPLE
+                        && detection.medianTextLength() < ExcerptDetector.SHORT_BODY_LIMIT);
+        if (wantsFullText && probeWorthwhile && probeStale) {
             probeFeed(feed, recent);
         }
     }
@@ -211,6 +229,8 @@ public class FullTextExtractionService {
     }
 
     private Feed probeFeed(Feed feed, List<Article> recent) {
+        // Prefer excerpt-like candidates; fall back to the shortest bodies,
+        // which may be long excerpts the detector did not flag.
         List<Article> candidates = new ArrayList<>();
         for (Article a : recent) {
             if (ExcerptDetector.analyze(a.getContent(), a.getSummary(), a.getArticleUrl()).excerptLikely()) {
@@ -220,24 +240,45 @@ public class FullTextExtractionService {
                 break;
             }
         }
+        if (candidates.isEmpty()) {
+            recent.stream()
+                    .filter(a -> ExcerptDetector.analyze(
+                            a.getContent(), a.getSummary(), a.getArticleUrl()).textLength()
+                            < ExcerptDetector.SHORT_BODY_LIMIT)
+                    .sorted(java.util.Comparator.comparingInt(a -> ExcerptDetector.analyze(
+                            a.getContent(), a.getSummary(), a.getArticleUrl()).textLength()))
+                    .limit(PROBE_ARTICLES)
+                    .forEach(candidates::add);
+        }
         feed.setFullTextCheckedAt(LocalDateTime.now());
         if (candidates.isEmpty()) {
-            // Nothing excerpt-like to test against; capability stays unknown.
+            // Nothing excerpt-like or short to test against; capability
+            // stays unknown.
             return feedRepository.save(feed);
         }
         boolean capable = false;
+        boolean sawFailure = false;
         for (Article candidate : candidates) {
             // Force a fresh attempt during probing.
             candidate.setFullTextStatus(null);
             candidate.setFullTextFetchedAt(null);
+            candidate.setFullTextPartial(false);
             Article result = ensureExtracted(candidate);
             if ("OK".equals(result.getFullTextStatus())) {
                 capable = true;
                 break;
             }
+            if ("FAILED".equals(result.getFullTextStatus())) {
+                sawFailure = true;
+            }
+            // NOT_NEEDED means fetching worked but the feed version was
+            // already substantial; it proves neither capability nor its
+            // absence, so it does not settle the flag.
         }
-        feed.setFullTextCapable(capable);
-        log.info("Full-text probe for feed '{}': capable={}", feed.getTitle(), capable);
+        if (capable || sawFailure) {
+            feed.setFullTextCapable(capable);
+        }
+        log.info("Full-text probe for feed '{}': capable={}", feed.getTitle(), feed.getFullTextCapable());
         return feedRepository.save(feed);
     }
 
@@ -245,9 +286,14 @@ public class FullTextExtractionService {
     // Extraction
     // ------------------------------------------------------------------
 
-    record ExtractionResult(boolean ok, String html, int textLength, int pages, boolean partial, String reason) {
+    record ExtractionResult(boolean ok, String html, int textLength, int pages, boolean partial,
+                            boolean notNeeded, String reason) {
         static ExtractionResult fail(String reason, int pages) {
-            return new ExtractionResult(false, null, 0, pages, false, reason);
+            return new ExtractionResult(false, null, 0, pages, false, false, reason);
+        }
+
+        static ExtractionResult fail(String reason, int pages, boolean notNeeded) {
+            return new ExtractionResult(false, null, 0, pages, false, notNeeded, reason);
         }
     }
 
@@ -255,8 +301,13 @@ public class FullTextExtractionService {
     }
 
     ExtractionResult extractArticle(Article article) {
-        int rssLength = ExcerptDetector.analyze(
-                article.getContent(), article.getSummary(), article.getArticleUrl()).textLength();
+        ExcerptDetector.ExcerptAnalysis analysis = ExcerptDetector.analyze(
+                article.getContent(), article.getSummary(), article.getArticleUrl());
+        int rssLength = analysis.textLength();
+        // When the feed body is already substantial and not excerpt-like,
+        // a failed or non-improving extraction is not a failure for the
+        // reader: the feed version stands on its own (NOT_NEEDED).
+        boolean rssSufficient = !analysis.excerptLikely() && rssLength >= MIN_EXTRACTED_CHARS;
         List<Block> allBlocks = new ArrayList<>();
         Set<String> seenTexts = new HashSet<>();
         Set<String> visited = new LinkedHashSet<>();
@@ -268,14 +319,14 @@ public class FullTextExtractionService {
             FetchOutcome outcome = fetchHtml(currentUrl);
             if (outcome == null) {
                 if (pages == 0) {
-                    return ExtractionResult.fail("fetch failed", 0);
+                    return ExtractionResult.fail("fetch failed", 0, rssSufficient);
                 }
                 break;
             }
             Document doc = parseHtml(outcome);
             if (doc == null) {
                 if (pages == 0) {
-                    return ExtractionResult.fail("unparseable HTML", 0);
+                    return ExtractionResult.fail("unparseable HTML", 0, rssSufficient);
                 }
                 break;
             }
@@ -304,12 +355,12 @@ public class FullTextExtractionService {
         if (textLength < MIN_EXTRACTED_CHARS || paragraphBlocks < MIN_PARAGRAPH_BLOCKS || !substantialGain) {
             String reason = wallSeen ? "membership/paywall wall"
                     : "extracted " + textLength + " chars vs feed " + rssLength;
-            return ExtractionResult.fail(reason, pages);
+            return ExtractionResult.fail(reason, pages, rssSufficient);
         }
         // A wall does not fail the extraction when the teaser still beats
         // the feed version substantially; it marks the result partial so
         // the reader can say the article continues behind the wall.
-        return new ExtractionResult(true, renderHtml(allBlocks), textLength, pages, wallSeen, null);
+        return new ExtractionResult(true, renderHtml(allBlocks), textLength, pages, wallSeen, false, null);
     }
 
     /** True when any element's id/class marks it as a paywall widget. */

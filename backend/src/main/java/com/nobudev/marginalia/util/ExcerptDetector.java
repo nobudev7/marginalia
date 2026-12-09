@@ -58,6 +58,14 @@ public final class ExcerptDetector {
     /** Share of excerpt articles at or above which a feed counts as excerpt-only. */
     static final double EXCERPT_FEED_RATIO = 0.7;
 
+    /**
+     * Bodies shorter than this may be long excerpts (opening paragraphs
+     * only) even when no excerpt signal fires. Auto mode attempts
+     * extraction for them; the extraction quality gate keeps the feed
+     * version unless the fetched text is substantially longer.
+     */
+    public static final int SHORT_BODY_LIMIT = 2000;
+
     public static ExcerptAnalysis analyze(String content, String summary, String articleUrl) {
         String bodyHtml = firstNonBlank(content, summary);
         String bodyText = toText(bodyHtml);

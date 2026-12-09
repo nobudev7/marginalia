@@ -526,8 +526,10 @@ export function ReadingDrawer({
             </div>
           )}
 
-          {/* Full-text cascade status */}
-          {fullTextLoading && (
+          {/* Full-text cascade status. For non-excerpt articles the feed
+              body is already readable, so the fetch runs quietly and
+              only replaces the body when it finds substantially more. */}
+          {fullTextLoading && article.excerptLikely && (
             <div className="mb-6 px-3.5 py-2.5 rounded-xl bg-paper-200/80 border border-paper-300 flex items-center space-x-2 text-xs text-ink-600">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-amberAccent-700 shrink-0" />
               <span>Fetching the full text from {domain}…</span>

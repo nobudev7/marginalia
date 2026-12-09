@@ -170,6 +170,39 @@ class FullTextExtractionServiceTest {
     }
 
     @Test
+    void completeShortPostIsNotNeeded() {
+        // RSS already carries the whole post (3 paragraphs, ~900 chars);
+        // the page has nothing more, so extraction must not replace it
+        // and must not report a failure.
+        String rss = paras("本文", 3, 300);
+        String html = page("<article>" + paras("本文", 3, 300) + "</article>");
+        var service = serviceWithPages(Map.of("https://example.com/post", html));
+        var result = service.extractArticle(article("https://example.com/post", rss));
+        assertFalse(result.ok());
+        assertTrue(result.notNeeded());
+    }
+
+    @Test
+    void longExcerptBeatsFeedVersion() {
+        // Feed gives the first ~900 chars without an excerpt signal; the
+        // page carries the full 2,400-char article.
+        String rss = paras("本文", 3, 300);
+        String html = page("<article>" + paras("本文", 8, 300) + "</article>");
+        var service = serviceWithPages(Map.of("https://example.com/long", html));
+        var result = service.extractArticle(article("https://example.com/long", rss));
+        assertTrue(result.ok(), () -> "expected OK, got: " + result.reason());
+        assertTrue(result.html().contains("本文7"));
+    }
+
+    @Test
+    void excerptGateFailureIsNotNotNeeded() {
+        var service = serviceWithPages(Map.of());
+        var result = service.extractArticle(article("https://example.com/missing", "要約だけです。"));
+        assertFalse(result.ok());
+        assertFalse(result.notNeeded());
+    }
+
+    @Test
     void shiftJisPageExtractsJapanese() {
         Charset sjis = Charset.forName("Shift_JIS");
         String html = page("<div id=\"cmsBody\">" + paras("日本語本文", 5, 200) + "</div>");

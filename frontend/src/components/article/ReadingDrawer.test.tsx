@@ -143,4 +143,37 @@ describe('ReadingDrawer full-text cascade', () => {
     await waitFor(() => expect(screen.getByText(/Partial text fetched from/)).toBeTruthy());
     expect(screen.getByText(/behind the site's paywall/)).toBeTruthy();
   });
+
+  it('keeps the feed version silently when extraction is not needed', async () => {
+    mockApiFetch.mockResolvedValue({
+      articleId: 7,
+      status: 'NOT_NEEDED',
+      html: null,
+      sourceUrl: 'https://example.com/post',
+      pages: 1,
+      partial: false,
+      fetchedAt: '2026-12-08T10:01:00Z',
+    });
+    renderDrawer(makeArticle({
+      excerptLikely: false,
+      articleUrl: 'https://example.com/post',
+      content: '<p>Complete short post body from the feed.</p>',
+      summary: '<p>Complete short post body from the feed.</p>',
+    }));
+    await waitFor(() => expect(mockApiFetch).toHaveBeenCalled());
+    expect(screen.getByText(/Complete short post body/)).toBeTruthy();
+    expect(screen.queryByText(/could not be fetched/)).toBeNull();
+    expect(screen.queryByText(/Full text fetched/)).toBeNull();
+  });
+
+  it('does not show the fetching banner for non-excerpt articles', () => {
+    mockApiFetch.mockReturnValue(new Promise(() => {}));
+    renderDrawer(makeArticle({
+      excerptLikely: false,
+      content: '<p>Complete short post body from the feed.</p>',
+      summary: '<p>Complete short post body from the feed.</p>',
+    }));
+    expect(screen.queryByText(/Fetching the full text/)).toBeNull();
+    expect(screen.getByText(/Complete short post body/)).toBeTruthy();
+  });
 });

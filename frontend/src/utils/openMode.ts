@@ -13,7 +13,14 @@ export function describeFeedDetection(feed: FeedDto): string {
     return 'Not enough articles yet to classify this feed. Auto will decide as articles arrive.';
   }
   if (!feed.excerptDetected) {
-    return `Detected: full-text feed (${feed.excerptCount} of ${feed.excerptSampleSize} recent articles look like excerpts). Auto keeps articles in the reader.`;
+    const base = `Detected: full-text feed (${feed.excerptCount} of ${feed.excerptSampleSize} recent articles look like excerpts).`;
+    if (feed.fullTextCapable === true) {
+      return `${base} Auto keeps articles in the reader, and fetches the full text for short articles when the site provides more.`;
+    }
+    if (feed.fullTextCapable === false) {
+      return `${base} Full-text fetch does not work on this site, so Auto keeps the feed version in the reader.`;
+    }
+    return `${base} Auto keeps articles in the reader.`;
   }
   const base = `Detected: excerpt feed — ${feed.excerptCount} of ${feed.excerptSampleSize} recent articles are summaries (median ${feed.excerptMedianLength} characters).`;
   if (feed.fullTextCapable === true) {
