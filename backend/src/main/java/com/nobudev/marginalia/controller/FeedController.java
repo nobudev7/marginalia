@@ -7,6 +7,7 @@ import com.nobudev.marginalia.dto.FeedResponse;
 import com.nobudev.marginalia.entity.User;
 import com.nobudev.marginalia.service.FeedCrawlerService;
 import com.nobudev.marginalia.service.FeedService;
+import com.nobudev.marginalia.service.FullTextExtractionService;
 import com.nobudev.marginalia.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -22,13 +23,16 @@ public class FeedController {
     private final FeedService feedService;
     private final FeedCrawlerService crawlerService;
     private final UserService userService;
+    private final FullTextExtractionService fullTextService;
 
     public FeedController(FeedService feedService,
                           FeedCrawlerService crawlerService,
-                          UserService userService) {
+                          UserService userService,
+                          FullTextExtractionService fullTextService) {
         this.feedService = feedService;
         this.crawlerService = crawlerService;
         this.userService = userService;
+        this.fullTextService = fullTextService;
     }
 
     @GetMapping
@@ -75,5 +79,18 @@ public class FeedController {
         // Verify ownership before triggering crawl
         feedService.getFeed(id, user.getId());
         return crawlerService.crawlFeed(id);
+    }
+
+    /**
+     * Re-runs excerpt detection and probes whether full-text extraction
+     * works for this feed. Returns the updated feed (detection stats and
+     * capability flag included).
+     */
+    @PostMapping("/{id}/probe-full-text")
+    public FeedResponse probeFullText(@PathVariable Long id) {
+        User user = userService.getCurrentUser();
+        feedService.getFeed(id, user.getId());
+        fullTextService.probeFeedById(id);
+        return feedService.getFeed(id, user.getId());
     }
 }

@@ -20,7 +20,14 @@ public record FeedResponse(
     LocalDateTime lastFetchedAt,
     int fetchErrorCount,
     String lastErrorMessage,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    String articleOpenMode,
+    Boolean excerptDetected,
+    int excerptSampleSize,
+    int excerptCount,
+    int excerptMedianLength,
+    Boolean fullTextCapable,
+    LocalDateTime fullTextCheckedAt
 ) {
     public static FeedResponse from(Feed feed) {
         return from(feed, 0L);
@@ -42,7 +49,14 @@ public record FeedResponse(
             feed.getLastFetchedAt(),
             feed.getFetchErrorCount(),
             feed.getLastErrorMessage(),
-            feed.getCreatedAt()
+            feed.getCreatedAt(),
+            feed.getArticleOpenMode().name(),
+            feed.getExcerptDetected(),
+            feed.getExcerptSampleSize(),
+            feed.getExcerptCount(),
+            feed.getExcerptMedianLength(),
+            feed.getFullTextCapable(),
+            feed.getFullTextCheckedAt()
         );
     }
 }

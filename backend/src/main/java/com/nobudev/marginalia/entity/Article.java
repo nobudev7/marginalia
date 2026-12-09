@@ -50,6 +50,20 @@ public class Article {
     @Column(name = "is_filtered", nullable = false)
     private boolean filtered = false;
 
+    /** Sanitized HTML extracted from the article page (full-text cascade). */
+    @Column(name = "full_text", columnDefinition = "LONGTEXT")
+    private String fullText;
+
+    /** OK or FAILED; null when extraction was never attempted. */
+    @Column(name = "full_text_status", length = 16)
+    private String fullTextStatus;
+
+    @Column(name = "full_text_fetched_at")
+    private LocalDateTime fullTextFetchedAt;
+
+    @Column(name = "full_text_pages")
+    private Integer fullTextPages;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -159,6 +173,38 @@ public class Article {
 
     public void setFiltered(boolean filtered) {
         this.filtered = filtered;
+    }
+
+    public String getFullText() {
+        return fullText;
+    }
+
+    public void setFullText(String fullText) {
+        this.fullText = fullText;
+    }
+
+    public String getFullTextStatus() {
+        return fullTextStatus;
+    }
+
+    public void setFullTextStatus(String fullTextStatus) {
+        this.fullTextStatus = fullTextStatus;
+    }
+
+    public LocalDateTime getFullTextFetchedAt() {
+        return fullTextFetchedAt;
+    }
+
+    public void setFullTextFetchedAt(LocalDateTime fullTextFetchedAt) {
+        this.fullTextFetchedAt = fullTextFetchedAt;
+    }
+
+    public Integer getFullTextPages() {
+        return fullTextPages;
+    }
+
+    public void setFullTextPages(Integer fullTextPages) {
+        this.fullTextPages = fullTextPages;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { 
-  X, 
+import {
+  X,
   ArrowLeft,
-  ChevronLeft, 
-  ChevronRight, 
-  Bookmark, 
-  Check, 
-  Circle, 
-  ExternalLink, 
-  Rss, 
-  Clock, 
-  BookOpen, 
+  ChevronLeft,
+  ChevronRight,
+  Bookmark,
+  Check,
+  Circle,
+  ExternalLink,
+  Rss,
+  Clock,
+  BookOpen,
   Keyboard,
   Share2,
-  CheckCheck
+  CheckCheck,
+  Globe,
+  Loader2
 } from 'lucide-react';
 import DOMPurify from 'dompurify';
-import type { ArticleDto } from '../../types';
-import { formatRelativeTime, estimateReadingTime } from '../../utils/formatters';
+import type { ArticleDto, FullTextResponse } from '../../types';
+import { apiFetch } from '../../api/client';
+import { formatRelativeTime, estimateReadingTime, getDomain } from '../../utils/formatters';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 
 interface ReadingDrawerProps {
@@ -51,6 +54,11 @@ export function ReadingDrawer({
   const autoMarkedIdsRef = useRef<Set<number>>(new Set());
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  // Full-text cascade: fetched article text, cached per article for the
+  // drawer's lifetime so prev/next revisits are instant.
+  const fullTextCacheRef = useRef<Map<number, FullTextResponse>>(new Map());
+  const [fullText, setFullText] = useState<FullTextResponse | null>(null);
+  const [fullTextLoading, setFullTextLoading] = useState(false);
   // Mobile bottom bar: visible at rest, hides while scrolling down to read,
   // reappears on scroll-up, near the top, or near the end of the article.
   const [showMobileBar, setShowMobileBar] = useState(true);
@@ -155,6 +163,53 @@ export function ReadingDrawer({
     setShowMobileBar(true);
   }, [article?.id]);
 
+  // Fetch the extracted full text when the cascade resolved to FULL_TEXT.
+  // The feed excerpt stays visible while loading; a failed fetch leaves the
+  // RSS view in place with a continue-on-site notice (cascade step 3).
+  useEffect(() => {
+    if (!article || article.resolvedOpenMode !== 'FULL_TEXT') {
+      setFullText(null);
+      setFullTextLoading(false);
+      return;
+    }
+    const cached = fullTextCacheRef.current.get(article.id);
+    if (cached) {
+      setFullText(cached);
+      setFullTextLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setFullText(null);
+    setFullTextLoading(true);
+    apiFetch<FullTextResponse>(`/api/articles/${article.id}/full-text`)
+      .then((res) => {
+        fullTextCacheRef.current.set(article.id, res);
+        if (!cancelled) {
+          setFullText(res);
+          setFullTextLoading(false);
+          if (contentRef.current) {
+            contentRef.current.scrollTop = 0;
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFullText({
+            articleId: article.id,
+            status: 'FAILED',
+            html: null,
+            sourceUrl: article.articleUrl,
+            pages: null,
+            fetchedAt: null,
+          });
+          setFullTextLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [article?.id, article?.resolvedOpenMode]);
+
   // Lock body scroll when drawer is open
   useEffect(() => {
     if (article) {
@@ -165,18 +220,23 @@ export function ReadingDrawer({
     }
   }, [article]);
 
-  // Sanitize article body HTML
+  const fullTextOk = fullText?.status === 'OK' && !!fullText.html;
+  const fullTextFailed = fullText?.status === 'FAILED';
+
+  // Sanitize article body HTML (extracted full text when available)
   const sanitizedContent = useMemo(() => {
     if (!article) return '';
-    const raw = article.content || article.summary || '';
+    const raw = fullTextOk ? fullText!.html! : (article.content || article.summary || '');
     return DOMPurify.sanitize(raw, {
       ADD_ATTR: ['target', 'rel'],
     });
-  }, [article]);
+  }, [article, fullTextOk, fullText]);
 
   if (!article) return null;
 
-  const readingTime = estimateReadingTime(article.content || article.summary);
+  const readingTime = fullTextOk
+    ? estimateReadingTime(fullText!.html)
+    : estimateReadingTime(article.content || article.summary);
   const timeAgo = formatRelativeTime(article.publishedAt);
   const fullDate = new Date(article.publishedAt).toLocaleDateString(undefined, {
     weekday: 'long',
@@ -188,12 +248,7 @@ export function ReadingDrawer({
   });
 
   // Extract domain name for publisher attribution
-  let domain = '';
-  try {
-    domain = new URL(article.articleUrl).hostname.replace(/^www\./, '');
-  } catch {
-    domain = article.feedTitle;
-  }
+  const domain = getDomain(article.articleUrl) || article.feedTitle;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -423,10 +478,17 @@ export function ReadingDrawer({
 
             <span className="text-paper-400">·</span>
 
-            <span className="flex items-center space-x-1 font-mono text-[11px]">
-              <BookOpen className="w-3 h-3 text-ink-400" />
-              <span>{readingTime}</span>
-            </span>
+            {article.excerptLikely && !fullTextOk ? (
+              <span className="flex items-center space-x-1 font-mono text-[11px]">
+                <BookOpen className="w-3 h-3 text-ink-400" />
+                <span>Excerpt</span>
+              </span>
+            ) : (
+              <span className="flex items-center space-x-1 font-mono text-[11px]">
+                <BookOpen className="w-3 h-3 text-ink-400" />
+                <span>{readingTime}</span>
+              </span>
+            )}
           </div>
 
           {/* Article Headline */}
@@ -435,7 +497,7 @@ export function ReadingDrawer({
           </h1>
 
           {/* Hero Thumbnail / Feature Image */}
-          {article.imageUrl && (
+          {article.imageUrl && !fullTextOk && (
             <div className="mb-8 rounded-2xl overflow-hidden border border-paper-300 bg-paper-200">
               <img
                 src={article.imageUrl}
@@ -445,6 +507,49 @@ export function ReadingDrawer({
                   (e.target as HTMLElement).style.display = 'none';
                 }}
               />
+            </div>
+          )}
+
+          {/* Full-text cascade status */}
+          {fullTextLoading && (
+            <div className="mb-6 px-3.5 py-2.5 rounded-xl bg-paper-200/80 border border-paper-300 flex items-center space-x-2 text-xs text-ink-600">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amberAccent-700 shrink-0" />
+              <span>Fetching the full text from {domain}…</span>
+            </div>
+          )}
+          {fullTextOk && (
+            <div className="mb-6 px-3.5 py-2.5 rounded-xl bg-paper-200/80 border border-paper-300 flex items-center justify-between gap-2">
+              <span className="text-xs text-ink-600 flex items-center space-x-1.5 min-w-0">
+                <Globe className="w-3.5 h-3.5 text-amberAccent-700 shrink-0" />
+                <span className="leading-snug">
+                  Full text fetched from <strong className="text-ink-800">{domain}</strong>
+                  {fullText!.pages && fullText!.pages > 1 ? ` · ${fullText!.pages} pages combined` : ''}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={handleOpenOriginal}
+                className="text-xs font-medium text-amberAccent-800 hover:text-amberAccent-900 flex items-center space-x-1 shrink-0 cursor-pointer"
+              >
+                <span>Original</span>
+                <ExternalLink className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+          {fullTextFailed && (
+            <div className="mb-6 p-4 rounded-xl border border-amberAccent-300 bg-amberAccent-50">
+              <p className="text-xs text-ink-700 leading-relaxed">
+                The full text could not be fetched from {domain}. Showing the feed
+                version below; the article continues on the site.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenOriginal}
+                className="mt-3 w-full py-2.5 bg-amberAccent-700 hover:bg-amberAccent-800 text-paper-50 text-sm font-medium rounded-lg flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <span>Continue on {domain}</span>
+                <ExternalLink className="w-4 h-4" />
+              </button>
             </div>
           )}
 
@@ -541,6 +646,20 @@ export function ReadingDrawer({
             >
               <ChevronRight className="w-5 h-5" />
             </button>
+
+            {/* Open original site (excerpt articles: thumb-reach exit) */}
+            {article.excerptLikely && (
+              <button
+                type="button"
+                onClick={handleOpenOriginal}
+                tabIndex={showMobileBar ? 0 : -1}
+                className="flex flex-col items-center justify-center w-14 rounded-lg text-amberAccent-800 active:bg-paper-200 transition-colors cursor-pointer"
+                aria-label={`Open on ${domain}`}
+              >
+                <ExternalLink className="w-5 h-5" />
+                <span className="text-[10px] font-semibold leading-none mt-0.5">Site</span>
+              </button>
+            )}
 
             {/* Save / bookmark */}
             <button

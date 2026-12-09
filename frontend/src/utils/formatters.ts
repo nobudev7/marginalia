@@ -78,3 +78,15 @@ export function estimateReadingTime(text: string | null | undefined): string {
   const minutes = Math.max(1, Math.round(words / 200));
   return `${minutes} min read`;
 }
+
+/**
+ * Returns the hostname of a URL for display (e.g. "itmedia.co.jp").
+ */
+export function getDomain(url: string | null | undefined): string {
+  if (!url) return '';
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}

@@ -2,8 +2,10 @@ package com.nobudev.marginalia.controller;
 
 import com.nobudev.marginalia.dto.ArticleResponse;
 import com.nobudev.marginalia.dto.ArticleStateRequest;
+import com.nobudev.marginalia.dto.FullTextResponse;
 import com.nobudev.marginalia.entity.User;
 import com.nobudev.marginalia.service.ArticleService;
+import com.nobudev.marginalia.service.FullTextExtractionService;
 import com.nobudev.marginalia.service.UserService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,10 +24,13 @@ public class ArticleController {
 
     private final ArticleService articleService;
     private final UserService userService;
+    private final FullTextExtractionService fullTextService;
 
-    public ArticleController(ArticleService articleService, UserService userService) {
+    public ArticleController(ArticleService articleService, UserService userService,
+                             FullTextExtractionService fullTextService) {
         this.articleService = articleService;
         this.userService = userService;
+        this.fullTextService = fullTextService;
     }
 
     @GetMapping
@@ -85,6 +90,18 @@ public class ArticleController {
     public ArticleResponse getArticle(@PathVariable Long id) {
         User user = userService.getCurrentUser();
         return articleService.getArticle(id, user.getId());
+    }
+
+    /**
+     * Returns the article's full text extracted from its original page,
+     * fetching and caching it on first use. Status FAILED means extraction
+     * did not produce a usable article; the client falls back to the feed
+     * content and the original-site link.
+     */
+    @GetMapping("/{id:\\d+}/full-text")
+    public FullTextResponse getFullText(@PathVariable Long id) {
+        User user = userService.getCurrentUser();
+        return fullTextService.getFullText(id, user.getId());
     }
 
     @PatchMapping("/{id:\\d+}")

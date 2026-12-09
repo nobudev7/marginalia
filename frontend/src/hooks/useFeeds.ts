@@ -67,7 +67,11 @@ export function useFeeds() {
 
     // Refresh feeds and counts to reflect new articles
     await fetchFeedsAndCounts();
-    return created;
+
+    // Re-read the feed so callers see post-crawl detection results
+    // (excerpt classification and full-text capability probe).
+    const refreshed = await apiFetch<FeedDto>(`/api/feeds/${created.id}`).catch(() => null);
+    return refreshed ?? created;
   }, [fetchFeedsAndCounts]);
 
   const deleteFeed = useCallback(async (id: number) => {
@@ -84,6 +88,20 @@ export function useFeeds() {
     await apiFetch(`/api/feeds/${id}/refresh`, { method: 'POST' });
     await fetchFeedsAndCounts();
   }, [fetchFeedsAndCounts]);
+
+  /**
+   * Re-runs excerpt detection and probes full-text fetch capability for a
+   * feed. Returns the updated feed.
+   */
+  const probeFeed = useCallback(async (id: number): Promise<FeedDto> => {
+    const updated = await apiFetch<FeedDto>(`/api/feeds/${id}/probe-full-text`, {
+      method: 'POST',
+    });
+    setFeeds((prev) =>
+      prev.map((f) => (f.id === id ? { ...updated, unreadCount: f.unreadCount } : f))
+    );
+    return updated;
+  }, []);
 
   const updateFeed = useCallback(async (id: number, request: FeedRequest): Promise<FeedDto> => {
     const updated = await apiFetch<FeedDto>(`/api/feeds/${id}`, {
@@ -144,6 +162,7 @@ export function useFeeds() {
     updateFeed,
     deleteFeed,
     crawlFeed,
+    probeFeed,
     reorderFeeds,
   };
 }

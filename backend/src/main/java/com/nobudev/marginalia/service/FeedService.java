@@ -104,6 +104,11 @@ public class FeedService {
         if (request.filterKeywords() != null) {
             feed.setFilterKeywordList(request.filterKeywords());
         }
+        com.nobudev.marginalia.entity.ArticleOpenMode mode =
+                com.nobudev.marginalia.entity.ArticleOpenMode.fromString(request.articleOpenMode());
+        if (mode != null) {
+            feed.setArticleOpenMode(mode);
+        }
         return FeedResponse.from(feedRepository.save(feed));
     }
 
@@ -164,6 +169,12 @@ public class FeedService {
             String previous = feed.getFilterKeywords();
             feed.setFilterKeywordList(request.filterKeywords());
             filtersUpdated = !Objects.equals(previous, feed.getFilterKeywords());
+        }
+
+        com.nobudev.marginalia.entity.ArticleOpenMode mode =
+                com.nobudev.marginalia.entity.ArticleOpenMode.fromString(request.articleOpenMode());
+        if (mode != null) {
+            feed.setArticleOpenMode(mode);
         }
 
         feed = feedRepository.save(feed);

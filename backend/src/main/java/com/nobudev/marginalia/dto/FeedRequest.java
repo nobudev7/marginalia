@@ -9,9 +9,14 @@ public record FeedRequest(
     String feedUrl,
     String title,
     Long categoryId,
-    List<String> filterKeywords
+    List<String> filterKeywords,
+    String articleOpenMode
 ) {
     public FeedRequest(String feedUrl, String title, Long categoryId) {
-        this(feedUrl, title, categoryId, null);
+        this(feedUrl, title, categoryId, null, null);
+    }
+
+    public FeedRequest(String feedUrl, String title, Long categoryId, List<String> filterKeywords) {
+        this(feedUrl, title, categoryId, filterKeywords, null);
     }
 }

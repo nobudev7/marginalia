@@ -17,6 +17,21 @@ export interface ArticleDto {
   publishedAt: string;
   isRead: boolean;
   isSaved: boolean;
+  excerptLikely: boolean;
+  resolvedOpenMode: ResolvedOpenMode;
+  fullTextStatus: string | null;
+}
+
+export type ArticleOpenMode = 'AUTO' | 'FULL_TEXT' | 'ORIGINAL' | 'RSS_READER';
+export type ResolvedOpenMode = 'FULL_TEXT' | 'ORIGINAL' | 'RSS';
+
+export interface FullTextResponse {
+  articleId: number;
+  status: 'OK' | 'FAILED';
+  html: string | null;
+  sourceUrl: string;
+  pages: number | null;
+  fetchedAt: string | null;
 }
 
 export interface FeedDto {
@@ -36,6 +51,13 @@ export interface FeedDto {
   lastErrorMessage: string | null;
   createdAt: string;
   unreadCount?: number;
+  articleOpenMode: ArticleOpenMode;
+  excerptDetected: boolean | null;
+  excerptSampleSize: number;
+  excerptCount: number;
+  excerptMedianLength: number;
+  fullTextCapable: boolean | null;
+  fullTextCheckedAt: string | null;
 }
 
 export interface CategoryDto {
@@ -93,6 +115,7 @@ export interface FeedRequest {
   title?: string;
   categoryId?: number | null;
   filterKeywords?: string[];
+  articleOpenMode?: ArticleOpenMode;
 }
 
 export interface CategoryRequest {
