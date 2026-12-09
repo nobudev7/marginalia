@@ -10,6 +10,7 @@ public record FullTextResponse(
         String html,
         String sourceUrl,
         Integer pages,
+        boolean partial,
         LocalDateTime fetchedAt
 ) {
     public static FullTextResponse from(Article article) {
@@ -20,6 +21,7 @@ public record FullTextResponse(
                 ok ? article.getFullText() : null,
                 article.getArticleUrl(),
                 article.getFullTextPages(),
+                ok && article.isFullTextPartial(),
                 article.getFullTextFetchedAt()
         );
     }

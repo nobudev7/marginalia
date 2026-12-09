@@ -31,6 +31,8 @@ export interface FullTextResponse {
   html: string | null;
   sourceUrl: string;
   pages: number | null;
+  /** True when extraction stopped at a paywall/membership wall (teaser). */
+  partial: boolean;
   fetchedAt: string | null;
 }
 

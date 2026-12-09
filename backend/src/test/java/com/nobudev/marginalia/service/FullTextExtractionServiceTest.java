@@ -129,6 +129,47 @@ class FullTextExtractionServiceTest {
     }
 
     @Test
+    void paywallTeaserWithGainIsPartialAndClean() {
+        // Skift-style page: teaser paragraphs inside a paywall-marked
+        // content wrapper, then the paywall widget (pricing, subscribe),
+        // a promo paragraph, and a link-dense tags paragraph.
+        String html = page("<article class=\"c-article\">"
+                + "<div class=\"poool-content is-paywall\">" + paras("本文", 4, 200) + "</div>"
+                + "<div class=\"poool-paywall\">"
+                + "<h3>BILLED ANNUALLY</h3><h3>BILLED MONTHLY</h3>"
+                + "<p>Subscribe now for complete access to trusted coverage of the travel industry.</p>"
+                + "<p>Already a subscriber? Login</p>"
+                + "</div>"
+                + "<div class=\"wp-block-group\"><p>See more essential travel news in your search results.</p></div>"
+                + "<p>Tags: <a href=\"/tag/a\">alpha</a>, <a href=\"/tag/b\">beta</a>, "
+                + "<a href=\"/tag/c\">gamma</a>, <a href=\"/tag/d\">delta</a></p>"
+                + "</article>");
+        var service = serviceWithPages(Map.of("https://example.com/skift", html));
+        var result = service.extractArticle(article("https://example.com/skift", "あ".repeat(120)));
+        assertTrue(result.ok(), () -> "expected OK, got: " + result.reason());
+        assertTrue(result.partial());
+        assertTrue(result.html().contains("本文0"));
+        assertTrue(result.html().contains("本文3"));
+        assertFalse(result.html().contains("BILLED"));
+        assertFalse(result.html().contains("Subscribe now"));
+        assertFalse(result.html().contains("See more essential"));
+        assertFalse(result.html().contains("Tags:"));
+    }
+
+    @Test
+    void linkDenseParagraphIsDropped() {
+        String html = page("<article>" + paras("本文", 3, 150)
+                + "<p>Tags: <a href=\"/tag/a\">alpha</a>, <a href=\"/tag/b\">beta</a>, "
+                + "<a href=\"/tag/c\">gamma</a>, <a href=\"/tag/d\">delta</a>, "
+                + "<a href=\"/tag/e\">epsilon</a></p></article>");
+        Document doc = Jsoup.parse(html, "https://example.com/a");
+        var service = serviceWithPages(Map.of());
+        List<FullTextExtractionService.Block> blocks = service.extractBlocks(doc);
+        assertEquals(3, blocks.size());
+        assertTrue(blocks.stream().noneMatch(b -> b.text().contains("Tags:")));
+    }
+
+    @Test
     void shiftJisPageExtractsJapanese() {
         Charset sjis = Charset.forName("Shift_JIS");
         String html = page("<div id=\"cmsBody\">" + paras("日本語本文", 5, 200) + "</div>");

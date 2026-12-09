@@ -200,6 +200,7 @@ export function ReadingDrawer({
             html: null,
             sourceUrl: article.articleUrl,
             pages: null,
+            partial: false,
             fetchedAt: null,
           });
           setFullTextLoading(false);
@@ -222,6 +223,21 @@ export function ReadingDrawer({
 
   const fullTextOk = fullText?.status === 'OK' && !!fullText.html;
   const fullTextFailed = fullText?.status === 'FAILED';
+
+  // Keep the feed's hero image above the body in every state (it used to
+  // vanish once fetched full text arrived, flashing on screen). Suppress
+  // it only when the extracted HTML already carries the same image.
+  const heroInFullText = (() => {
+    if (!fullTextOk || !article?.imageUrl) return false;
+    const html = fullText!.html!;
+    if (html.includes(article.imageUrl)) return true;
+    try {
+      const path = new URL(article.imageUrl).pathname;
+      return path.length > 1 && html.includes(path);
+    } catch {
+      return false;
+    }
+  })();
 
   // Sanitize article body HTML (extracted full text when available)
   const sanitizedContent = useMemo(() => {
@@ -497,7 +513,7 @@ export function ReadingDrawer({
           </h1>
 
           {/* Hero Thumbnail / Feature Image */}
-          {article.imageUrl && !fullTextOk && (
+          {article.imageUrl && !heroInFullText && (
             <div className="mb-8 rounded-2xl overflow-hidden border border-paper-300 bg-paper-200">
               <img
                 src={article.imageUrl}
@@ -522,8 +538,17 @@ export function ReadingDrawer({
               <span className="text-xs text-ink-600 flex items-center space-x-1.5 min-w-0">
                 <Globe className="w-3.5 h-3.5 text-amberAccent-700 shrink-0" />
                 <span className="leading-snug">
-                  Full text fetched from <strong className="text-ink-800">{domain}</strong>
-                  {fullText!.pages && fullText!.pages > 1 ? ` · ${fullText!.pages} pages combined` : ''}
+                  {fullText!.partial ? (
+                    <>
+                      Partial text fetched from <strong className="text-ink-800">{domain}</strong>
+                      {' '}— the rest is behind the site's paywall
+                    </>
+                  ) : (
+                    <>
+                      Full text fetched from <strong className="text-ink-800">{domain}</strong>
+                      {fullText!.pages && fullText!.pages > 1 ? ` · ${fullText!.pages} pages combined` : ''}
+                    </>
+                  )}
                 </span>
               </span>
               <button

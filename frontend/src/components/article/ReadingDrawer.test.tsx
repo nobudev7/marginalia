@@ -60,6 +60,7 @@ describe('ReadingDrawer full-text cascade', () => {
       html: '<p>本文の第一段落です。調査会社は企業のAI導入が本格運用へ移行しつつあると分析する。</p><p>第二段落です。</p>',
       sourceUrl: 'https://www.itmedia.co.jp/news/article/2612/09/2000003852/',
       pages: 1,
+      partial: false,
       fetchedAt: '2026-12-08T10:01:00Z',
     });
     renderDrawer(makeArticle());
@@ -76,6 +77,7 @@ describe('ReadingDrawer full-text cascade', () => {
       html: null,
       sourceUrl: 'https://www.itmedia.co.jp/news/article/2612/09/2000003852/',
       pages: 1,
+      partial: false,
       fetchedAt: '2026-12-08T10:01:00Z',
     });
     renderDrawer(makeArticle());
@@ -89,5 +91,56 @@ describe('ReadingDrawer full-text cascade', () => {
     renderDrawer(makeArticle({ resolvedOpenMode: 'RSS', excerptLikely: false }));
     expect(mockApiFetch).not.toHaveBeenCalled();
     expect(screen.getByText(/前年比18％増となる見通しだ/)).toBeTruthy();
+  });
+
+  it('keeps the hero image above fetched full text', async () => {
+    mockApiFetch.mockResolvedValue({
+      articleId: 7,
+      status: 'OK',
+      html: '<p>本文の段落です。十分な長さの本文がここに入ります。</p>',
+      sourceUrl: 'https://www.itmedia.co.jp/news/article/2612/09/2000003852/',
+      pages: 1,
+      partial: false,
+      fetchedAt: '2026-12-08T10:01:00Z',
+    });
+    const { container } = renderDrawer(
+      makeArticle({ imageUrl: 'https://image.itmedia.co.jp/news/hero.jpg' })
+    );
+    await waitFor(() => expect(screen.getByText(/本文の段落です/)).toBeTruthy());
+    const hero = container.querySelector('img[src="https://image.itmedia.co.jp/news/hero.jpg"]');
+    expect(hero).toBeTruthy();
+  });
+
+  it('does not duplicate the hero when the extracted text carries the same image', async () => {
+    mockApiFetch.mockResolvedValue({
+      articleId: 7,
+      status: 'OK',
+      html: '<figure><img src="https://image.itmedia.co.jp/news/hero.jpg" alt=""></figure><p>本文の段落です。</p>',
+      sourceUrl: 'https://www.itmedia.co.jp/news/article/2612/09/2000003852/',
+      pages: 1,
+      partial: false,
+      fetchedAt: '2026-12-08T10:01:00Z',
+    });
+    const { container } = renderDrawer(
+      makeArticle({ imageUrl: 'https://image.itmedia.co.jp/news/hero.jpg' })
+    );
+    await waitFor(() => expect(screen.getByText(/本文の段落です/)).toBeTruthy());
+    const images = container.querySelectorAll('img[src="https://image.itmedia.co.jp/news/hero.jpg"]');
+    expect(images.length).toBe(1);
+  });
+
+  it('labels paywall teaser extractions as partial', async () => {
+    mockApiFetch.mockResolvedValue({
+      articleId: 7,
+      status: 'OK',
+      html: '<p>Teaser paragraph one with enough text to read here.</p><p>Teaser paragraph two follows.</p>',
+      sourceUrl: 'https://skift.com/2026/12/08/example/',
+      pages: 1,
+      partial: true,
+      fetchedAt: '2026-12-08T10:01:00Z',
+    });
+    renderDrawer(makeArticle({ articleUrl: 'https://skift.com/2026/12/08/example/' }));
+    await waitFor(() => expect(screen.getByText(/Partial text fetched from/)).toBeTruthy());
+    expect(screen.getByText(/behind the site's paywall/)).toBeTruthy();
   });
 });

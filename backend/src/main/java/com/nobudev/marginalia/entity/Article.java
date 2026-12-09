@@ -64,6 +64,10 @@ public class Article {
     @Column(name = "full_text_pages")
     private Integer fullTextPages;
 
+    /** True when extraction stopped at a paywall/membership wall (teaser). */
+    @Column(name = "full_text_partial", nullable = false)
+    private boolean fullTextPartial = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -205,6 +209,14 @@ public class Article {
 
     public void setFullTextPages(Integer fullTextPages) {
         this.fullTextPages = fullTextPages;
+    }
+
+    public boolean isFullTextPartial() {
+        return fullTextPartial;
+    }
+
+    public void setFullTextPartial(boolean fullTextPartial) {
+        this.fullTextPartial = fullTextPartial;
     }
 
     public LocalDateTime getCreatedAt() {

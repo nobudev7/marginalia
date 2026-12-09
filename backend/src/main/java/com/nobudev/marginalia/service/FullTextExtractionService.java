@@ -30,9 +30,11 @@ import java.nio.charset.Charset;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -74,7 +76,9 @@ public class FullTextExtractionService {
     private static final Pattern COPYRIGHT_TEXT = Pattern.compile(
             "(all rights reserved|copyright|無断転載)", Pattern.CASE_INSENSITIVE);
     private static final Pattern WALL_TEXT = Pattern.compile(
-            "(会員登録|ログインして続き|subscribe to continue|sign in to continue|this content is for subscribers)",
+            "(会員登録|ログインして続き|subscribe to continue|sign in to continue"
+                    + "|this content is for subscribers|already a subscriber"
+                    + "|subscribe now for (complete|full) access)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PAGE_SUFFIX = Pattern.compile("^(.*)_(\\d+)\\.html$");
     private static final Pattern PAGE_QUERY = Pattern.compile("[?&]page=(\\d+)");
@@ -127,10 +131,12 @@ public class FullTextExtractionService {
             article.setFullText(result.html());
             article.setFullTextStatus("OK");
             article.setFullTextPages(result.pages());
+            article.setFullTextPartial(result.partial());
         } else {
             article.setFullText(null);
             article.setFullTextStatus("FAILED");
             article.setFullTextPages(result.pages());
+            article.setFullTextPartial(false);
             log.debug("Full-text extraction failed for article {} ({}): {}",
                     article.getId(), article.getArticleUrl(), result.reason());
         }
@@ -239,9 +245,9 @@ public class FullTextExtractionService {
     // Extraction
     // ------------------------------------------------------------------
 
-    record ExtractionResult(boolean ok, String html, int textLength, int pages, String reason) {
+    record ExtractionResult(boolean ok, String html, int textLength, int pages, boolean partial, String reason) {
         static ExtractionResult fail(String reason, int pages) {
-            return new ExtractionResult(false, null, 0, pages, reason);
+            return new ExtractionResult(false, null, 0, pages, false, reason);
         }
     }
 
@@ -286,7 +292,7 @@ public class FullTextExtractionService {
             }
             allBlocks.addAll(newBlocks);
             pages++;
-            if (WALL_TEXT.matcher(doc.body().text()).find()) {
+            if (WALL_TEXT.matcher(doc.body().text()).find() || hasPaywallElement(doc)) {
                 wallSeen = true;
             }
             currentUrl = nextPageUrl(doc, outcome.finalUrl());
@@ -300,7 +306,20 @@ public class FullTextExtractionService {
                     : "extracted " + textLength + " chars vs feed " + rssLength;
             return ExtractionResult.fail(reason, pages);
         }
-        return new ExtractionResult(true, renderHtml(allBlocks), textLength, pages, null);
+        // A wall does not fail the extraction when the teaser still beats
+        // the feed version substantially; it marks the result partial so
+        // the reader can say the article continues behind the wall.
+        return new ExtractionResult(true, renderHtml(allBlocks), textLength, pages, wallSeen, null);
+    }
+
+    /** True when any element's id/class marks it as a paywall widget. */
+    private static boolean hasPaywallElement(Document doc) {
+        for (Element el : doc.getAllElements()) {
+            if (identOf(el).toLowerCase().contains("paywall")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Extracts cleaned article blocks from one parsed page. */
@@ -347,12 +366,20 @@ public class FullTextExtractionService {
             if (COPYRIGHT_TEXT.matcher(text).find()) {
                 continue;
             }
+            // Link lists (tag clouds, ranking links) are not article text.
+            if (("p".equals(el.tagName()) || "li".equals(el.tagName())) && !hasImage
+                    && linkDensity(el, text) >= 0.6) {
+                continue;
+            }
             // Avoid duplicating a parent block's text through nested matches.
             if (!blocks.isEmpty() && blocks.get(blocks.size() - 1).text().equals(text)) {
                 continue;
             }
             blocks.add(new Block(el.tagName(), el, text));
         }
+        // Everything from a paywall/membership wall onward is pricing,
+        // promos, and tag lists, not article text.
+        truncateAtWall(best, blocks);
         // Trim to first/last substantial paragraph.
         while (!blocks.isEmpty() && !isSubstantial(blocks.get(0))) {
             blocks.remove(0);
@@ -361,6 +388,62 @@ public class FullTextExtractionService {
             blocks.remove(blocks.size() - 1);
         }
         return blocks;
+    }
+
+    private static double linkDensity(Element el, String text) {
+        if (text.isEmpty()) {
+            return 0;
+        }
+        int linkLength = 0;
+        for (Element a : el.select("a")) {
+            linkLength += a.text().trim().length();
+        }
+        return (double) linkLength / text.length();
+    }
+
+    /**
+     * Drops blocks at and after the first paywall/membership wall inside
+     * the container. A wall only counts when at least two substantial
+     * paragraphs precede it and it does not wrap the article body itself
+     * (some paywall systems mark the gated content wrapper, e.g. Poool's
+     * {@code is-paywall} content div, which must not truncate its own
+     * teaser paragraphs).
+     */
+    private static void truncateAtWall(Element best, List<Block> blocks) {
+        List<Block> substantial = blocks.stream()
+                .filter(FullTextExtractionService::isSubstantial)
+                .toList();
+        if (substantial.size() < 2) {
+            return;
+        }
+        Map<Element, Integer> order = new IdentityHashMap<>();
+        List<Element> all = best.getAllElements();
+        for (int i = 0; i < all.size(); i++) {
+            order.put(all.get(i), i);
+        }
+        Element firstSubstantial = substantial.get(0).element();
+        int secondSubstantialIdx = order.getOrDefault(substantial.get(1).element(), -1);
+        Element wall = null;
+        for (Element el : all) {
+            if (el == best || order.getOrDefault(el, -1) <= secondSubstantialIdx) {
+                continue;
+            }
+            boolean paywallIdent = identOf(el).toLowerCase().contains("paywall");
+            boolean wallText = WALL_TEXT.matcher(el.ownText()).find();
+            if (!paywallIdent && !wallText) {
+                continue;
+            }
+            if (firstSubstantial.parents().contains(el)) {
+                continue;
+            }
+            wall = el;
+            break;
+        }
+        if (wall == null) {
+            return;
+        }
+        int wallIdx = order.get(wall);
+        blocks.removeIf(b -> order.getOrDefault(b.element(), -1) >= wallIdx);
     }
 
     private static boolean isSubstantial(Block b) {
