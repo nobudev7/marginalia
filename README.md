@@ -18,7 +18,7 @@ A refined, private RSS reader designed for focused, distraction-free reading acr
 ### 📖 Elegant, Focused Reading Experience
 - **Distraction-Free Reading Drawer**: Read articles in a clean, typography-optimized modal drawer with adjustable font sizes and comfortable line spacing.
 - **Visual Card & Compact Streams**: Switch between rich visual summary cards (with high-res thumbnails extracted from RSS enclosures or Open Graph/Twitter meta tags) and a compact list view for high-throughput scanning.
-- **Fast Navigation**: Effortlessly traverse your feeds with keyboard shortcuts (`J`/`K` navigation, `O` open, `M` toggle read, `S` star/bookmark) or intuitive **Next Feed** / **Next Folder** actions.
+- **Fast Navigation**: Effortlessly traverse your feeds with keyboard shortcuts (J/K navigation, O open, M toggle read, S star/bookmark) or intuitive **Next Feed** / **Next Folder** actions.
 - **Mark Above as Read**: Quickly triage busy feeds by marking everything above your current scroll position as read with a single click.
 
 ### 📁 Effortless Organization & Curation
@@ -70,21 +70,21 @@ Marginalia was engineered with production reliability, high efficiency, and clea
 
 ### ⚡ Performance & Resource Efficiency
 - **Java 25 Virtual Threads**: Ingests and parses dozens of external RSS/Atom feeds concurrently using lightweight virtual threads without blocking operating system thread resources.
-- **Smart Bandwidth Conservation**: The crawler engine automatically respects HTTP `304 Not Modified`, `ETag`, and `If-Modified-Since` cache headers, minimizing unnecessary network traffic and host CPU cycles.
+- **Smart Bandwidth Conservation**: The crawler engine automatically respects HTTP 304 Not Modified, ETag, and If-Modified-Since cache headers, minimizing unnecessary network traffic and host CPU cycles.
 - **Fail-Closed Security**: Configured to fail safely by default—mandating TLS database connections, secure HTTPS cookie attributes, and sanitized user input across all endpoints.
 
 ### ☁️ Cloud Portability & Modular Infrastructure (Terraform)
-Marginalia features a **modular, multi-provider Infrastructure as Code (IaC)** design under [`deploy/terraform/`](deploy/terraform/):
-- **Zero-Cost Deployment on Oracle Cloud (OCI)**: Run compute for `$0.00/mo` on OCI's Always Free Ampere Altra ARM64 architecture (`VM.Standard.A1.Flex`, 2 OCPUs, 12 GB RAM) with dedicated VCN and Reserved Static Public IP.
+Marginalia features a **modular, multi-provider Infrastructure as Code (IaC)** design under [deploy/terraform/](deploy/terraform/):
+- **Zero-Cost Deployment on Oracle Cloud (OCI)**: Run compute for $0.00/mo on OCI's Always Free Ampere Altra ARM64 architecture (VM.Standard.A1.Flex, 2 OCPUs, 12 GB RAM) with dedicated VCN and Reserved Static Public IP.
 - **AWS Lightsail Compatible**: Alternative turn-key compute stack on AWS Lightsail (~$7/mo).
-- **Decoupled DNS & Cross-Cloud Disaster Recovery**: Independent Route 53 DNS routing and automated daily database snapshots synced to encrypted AWS S3 buckets (`backup-s3/`). If compute ever moves or fails, your data remains completely safe.
+- **Decoupled DNS & Cross-Cloud Disaster Recovery**: Independent Route 53 DNS routing and automated daily database snapshots synced to encrypted AWS S3 buckets (backup-s3/). If compute ever moves or fails, your data remains completely safe.
 
 ---
 
 ## Getting Started
 
 ### Local Development (Quickstart)
-Marginalia includes a dedicated `dev` profile that enables instantaneous local testing without needing OAuth2 cloud credentials:
+Marginalia includes a dedicated dev profile that enables instantaneous local testing without needing OAuth2 cloud credentials:
 
 1. **Clone the repository:**
    ```bash
@@ -121,7 +121,7 @@ Marginalia includes a dedicated `dev` profile that enables instantaneous local t
 Marginalia is packaged for one-command containerized production deployment using Docker Compose and Caddy:
 
 1. **Provision Cloud Infrastructure (Terraform)**:
-   Follow the guide in [`deploy/terraform/README.md`](deploy/terraform/README.md) to launch on **Oracle Cloud (Always Free ARM)** or **AWS Lightsail**.
+   Follow the guide in [deploy/terraform/README.md](deploy/terraform/README.md) to launch on **Oracle Cloud (Always Free ARM)** or **AWS Lightsail**.
 2. **Launch Application Containers**:
    ```bash
    cd /opt/marginalia/deploy
